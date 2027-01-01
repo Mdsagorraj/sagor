@@ -1,0 +1,181 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user account profile containing PII and server-managed quiz metrics.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "photoURL": { "type": "string", "maxLength": 500 },
+        "totalPoints": { "type": "number" },
+        "completedQuizzes": { "type": "number" },
+        "completedExams": { "type": "number" },
+        "role": { "type": "string", "enum": ["user", "admin"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "email", "totalPoints", "completedQuizzes", "completedExams", "role", "createdAt", "updatedAt"]
+    },
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "Public leaderboard entry without private email or PII.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "photoURL": { "type": "string", "maxLength": 500 },
+        "totalPoints": { "type": "number" },
+        "completedQuizzes": { "type": "number" },
+        "highestLevel": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "totalPoints", "completedQuizzes", "highestLevel", "updatedAt"]
+    },
+    "QuizCategory": {
+      "title": "QuizCategory",
+      "description": "Bengali quiz category metadata.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "nameBn": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "nameEn": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "descriptionBn": { "type": "string", "maxLength": 300 },
+        "order": { "type": "number" },
+        "isActive": { "type": "boolean" }
+      },
+      "required": ["id", "nameBn", "order", "isActive"]
+    },
+    "QuizQuestion": {
+      "title": "QuizQuestion",
+      "description": "Admin-managed multiple-choice question with answer key stored strictly in protected collection.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "categoryId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "level": { "type": "number" },
+        "questionText": { "type": "string", "minLength": 5, "maxLength": 500 },
+        "options": { "type": "array" },
+        "correctIndex": { "type": "number" },
+        "explanation": { "type": "string", "maxLength": 500 },
+        "points": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "categoryId", "level", "questionText", "options", "correctIndex", "points"]
+    },
+    "ExamConfig": {
+      "title": "ExamConfig",
+      "description": "Timed online examination configuration.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "titleBn": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "descriptionBn": { "type": "string", "maxLength": 400 },
+        "categoryId": { "type": "string", "maxLength": 64 },
+        "durationMinutes": { "type": "number" },
+        "questionCount": { "type": "number" },
+        "passPercentage": { "type": "number" },
+        "pointsPerCorrect": { "type": "number" },
+        "isActive": { "type": "boolean" }
+      },
+      "required": ["id", "titleBn", "durationMinutes", "questionCount", "passPercentage", "pointsPerCorrect", "isActive"]
+    },
+    "QuizResult": {
+      "title": "QuizResult",
+      "description": "Server-calculated immutable quiz submission record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "categoryId": { "type": "string", "maxLength": 64 },
+        "level": { "type": "number" },
+        "correctCount": { "type": "number" },
+        "totalQuestions": { "type": "number" },
+        "percentage": { "type": "number" },
+        "pointsEarned": { "type": "number" },
+        "passed": { "type": "boolean" },
+        "submittedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "uid", "categoryId", "level", "correctCount", "totalQuestions", "percentage", "pointsEarned", "passed", "submittedAt"]
+    },
+    "PointsTransaction": {
+      "title": "PointsTransaction",
+      "description": "Immutable ledger entry for server-awarded points.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "sourceType": { "type": "string", "enum": ["quiz", "exam", "admin_adjustment"] },
+        "sourceId": { "type": "string", "maxLength": 128 },
+        "titleBn": { "type": "string", "maxLength": 160 },
+        "points": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "uid", "sourceType", "titleBn", "points", "createdAt"]
+    },
+    "ContactMessage": {
+      "title": "ContactMessage",
+      "description": "Support message submitted from Contact Us page.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "subject": { "type": "string", "minLength": 2, "maxLength": 150 },
+        "message": { "type": "string", "minLength": 10, "maxLength": 2000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "email", "subject", "message", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user account data and server-updated scores."
+    },
+    "/users/{userId}/progress/{categoryId}": {
+      "schema": "object",
+      "description": "Unlocked level progress per category for the user."
+    },
+    "/admins/{adminId}": {
+      "schema": "object",
+      "description": "Trusted admin allowlist documents managed only via Admin SDK/console."
+    },
+    "/leaderboard/{userId}": {
+      "schema": { "$ref": "#/entities/LeaderboardEntry" },
+      "description": "Publicly readable leaderboard projection without PII."
+    },
+    "/quiz_categories/{categoryId}": {
+      "schema": { "$ref": "#/entities/QuizCategory" },
+      "description": "Bengali quiz categories."
+    },
+    "/questions/{questionId}": {
+      "schema": { "$ref": "#/entities/QuizQuestion" },
+      "description": "Protected question bank containing answer keys (admin & server only)."
+    },
+    "/exam_configs/{examId}": {
+      "schema": { "$ref": "#/entities/ExamConfig" },
+      "description": "Online exam definitions."
+    },
+    "/quiz_results/{resultId}": {
+      "schema": { "$ref": "#/entities/QuizResult" },
+      "description": "Immutable quiz submission records written by server."
+    },
+    "/exam_results/{resultId}": {
+      "schema": "object",
+      "description": "Immutable exam submission records written by server."
+    },
+    "/points_history/{entryId}": {
+      "schema": { "$ref": "#/entities/PointsTransaction" },
+      "description": "Immutable points ledger written by server."
+    },
+    "/contact_messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ContactMessage" },
+      "description": "Contact form submissions."
+    },
+    "/settings/{docId}": {
+      "schema": "object",
+      "description": "Website, points, and advertisement settings (public read, admin write)."
+    }
+  }
+}

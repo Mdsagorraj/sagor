@@ -1,0 +1,202 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---- Helper Primitives ----
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null
+        && request.auth.token.firebase.sign_in_provider == 'google.com';
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        (request.auth.token.email == 'mdsagorraj2002@gmail.com' && request.auth.token.email_verified == true)
+      );
+    }
+
+    function isValidUserCreate(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'totalPoints', 'completedQuizzes', 'completedExams', 'role', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'photoURL', 'totalPoints', 'completedQuizzes', 'completedExams', 'role', 'createdAt', 'updatedAt'])
+        && data.uid == userId
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 500))
+        && data.totalPoints == 0
+        && data.completedQuizzes == 0
+        && data.completedExams == 0
+        && data.role == 'user'
+        && data.createdAt == request.time
+        && data.updatedAt == request.time;
+    }
+
+    function isValidUserProfileUpdate(data) {
+      return data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 500))
+        && data.updatedAt == request.time
+        && data.uid == existing().uid
+        && data.email == existing().email
+        && data.role == existing().role
+        && data.totalPoints == existing().totalPoints
+        && data.completedQuizzes == existing().completedQuizzes
+        && data.completedExams == existing().completedExams
+        && data.createdAt == existing().createdAt;
+    }
+
+    function isValidCategory(data) {
+      return data.keys().hasAll(['id', 'nameBn', 'order', 'isActive'])
+        && data.keys().hasOnly(['id', 'nameBn', 'nameEn', 'descriptionBn', 'order', 'isActive', 'iconKey'])
+        && isValidId(data.id)
+        && data.nameBn is string && data.nameBn.size() >= 1 && data.nameBn.size() <= 100
+        && (!('nameEn' in data) || (data.nameEn is string && data.nameEn.size() <= 100))
+        && (!('descriptionBn' in data) || (data.descriptionBn is string && data.descriptionBn.size() <= 300))
+        && data.order is number
+        && data.isActive is bool;
+    }
+
+    function isValidQuestion(data) {
+      return data.keys().hasAll(['id', 'categoryId', 'level', 'questionText', 'options', 'correctIndex', 'points'])
+        && data.keys().hasOnly(['id', 'categoryId', 'level', 'questionText', 'options', 'correctIndex', 'explanation', 'points', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.categoryId)
+        && data.level is number && data.level >= 1 && data.level <= 100
+        && data.questionText is string && data.questionText.size() >= 5 && data.questionText.size() <= 500
+        && data.options is list && data.options.size() == 4 && data.options[0] is string
+        && data.correctIndex is number && data.correctIndex >= 0 && data.correctIndex <= 3
+        && (!('explanation' in data) || (data.explanation is string && data.explanation.size() <= 500))
+        && data.points is number && data.points >= 1 && data.points <= 100;
+    }
+
+    function isValidContactMessage(data) {
+      return data.keys().hasAll(['name', 'email', 'subject', 'message', 'createdAt'])
+        && data.keys().hasOnly(['name', 'email', 'subject', 'message', 'createdAt'])
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 100
+        && data.email is string && data.email.size() >= 5 && data.email.size() <= 200
+        && data.subject is string && data.subject.size() >= 2 && data.subject.size() <= 150
+        && data.message is string && data.message.size() >= 10 && data.message.size() <= 2000
+        && data.createdAt == request.time;
+    }
+
+    // ---- Users (Private PII + server-managed points) ----
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId) && isOwner(userId) && isValidUserCreate(incoming(), userId);
+      allow update: if isValidId(userId) && (
+        isAdmin() ||
+        (
+          isOwner(userId) &&
+          isValidUserProfileUpdate(incoming()) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'updatedAt'])
+        )
+      );
+      allow delete: if isValidId(userId) && isAdmin();
+
+      // User level progress per category — read by owner/admin; written strictly by server/Cloud Functions/admin
+      match /progress/{categoryId} {
+        allow get: if isValidId(userId) && isValidId(categoryId) && (isOwner(userId) || isAdmin());
+        allow list: if isOwner(userId) || isAdmin();
+        allow create, update, delete: if isAdmin();
+      }
+    }
+
+    // ---- Admins Allowlist (managed via Firebase Console / Admin SDK only) ----
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && isSignedIn() && request.auth.uid == adminId;
+      allow list, write: if false;
+    }
+
+    // ---- Public Leaderboard (no email/PII stored here) ----
+    match /leaderboard/{userId} {
+      allow get: if isValidId(userId);
+      allow list: if true;
+      allow create, update, delete: if isAdmin();
+    }
+
+    // ---- Quiz Categories ----
+    match /quiz_categories/{categoryId} {
+      allow get: if isValidId(categoryId);
+      allow list: if true;
+      allow create, update: if isValidId(categoryId) && isAdmin() && isValidCategory(incoming());
+      allow delete: if isValidId(categoryId) && isAdmin();
+    }
+
+    // ---- Questions (CONTAINS CORRECT ANSWER KEY -> NEVER PUBLICLY READABLE!) ----
+    // Clients fetch sanitized questions (without correctIndex) via Cloud Function / server API.
+    match /questions/{questionId} {
+      allow get, list: if isAdmin();
+      allow create, update: if isValidId(questionId) && isAdmin() && isValidQuestion(incoming());
+      allow delete: if isValidId(questionId) && isAdmin();
+    }
+
+    // ---- Online Exam Configurations ----
+    match /exam_configs/{examId} {
+      allow get: if isValidId(examId);
+      allow list: if true;
+      allow write: if isValidId(examId) && isAdmin();
+    }
+
+    // ---- Quiz Results (Server-written immutable records) ----
+    match /quiz_results/{resultId} {
+      allow get: if isValidId(resultId) && isSignedIn() && (existing().uid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.uid == request.auth.uid || isAdmin());
+      allow create, update, delete: if false; // Written exclusively by Cloud Functions / Admin SDK
+    }
+
+    // ---- Exam Results (Server-written immutable records) ----
+    match /exam_results/{resultId} {
+      allow get: if isValidId(resultId) && isSignedIn() && (existing().uid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.uid == request.auth.uid || isAdmin());
+      allow create, update, delete: if false; // Written exclusively by Cloud Functions / Admin SDK
+    }
+
+    // ---- Points History Ledger (Server-written immutable records) ----
+    match /points_history/{entryId} {
+      allow get: if isValidId(entryId) && isSignedIn() && (existing().uid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.uid == request.auth.uid || isAdmin());
+      allow create, update, delete: if false; // Written exclusively by Cloud Functions / Admin SDK
+    }
+
+    // ---- Contact Messages ----
+    match /contact_messages/{messageId} {
+      allow get, list, delete: if isAdmin();
+      allow create: if isValidId(messageId) && isValidContactMessage(incoming());
+      allow update: if false;
+    }
+
+    // ---- Withdrawal Requests (Server/Admin SDK managed for atomic balance safety) ----
+    match /withdrawals/{withdrawalId} {
+      allow get: if isValidId(withdrawalId) && isSignedIn() && (existing().uid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.uid == request.auth.uid || isAdmin());
+      allow create, update, delete: if false; // Created & reviewed strictly via server API / Admin SDK
+    }
+
+    // ---- Website, Points & Ad Settings ----
+    match /settings/{docId} {
+      allow get: if isValidId(docId);
+      allow list: if true;
+      allow write: if isValidId(docId) && isAdmin();
+    }
+  }
+}

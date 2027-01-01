@@ -1,0 +1,6 @@
+{
+  "name": "QUIZ EARN",
+  "description": "বাংলা কুইজ ও অনলাইন পরীক্ষা প্ল্যাটফর্ম — ১০০টি লেভেল, সময়ভিত্তিক পরীক্ষা, লিডারবোর্ড ও সুরক্ষিত পয়েন্ট সিস্টেম।",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
